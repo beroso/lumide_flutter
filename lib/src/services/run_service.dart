@@ -151,16 +151,14 @@ class RunService {
 
     String workingDirectory = root;
     if (targetService.selectedTarget != null) {
-      final targetAbsolute = targetService.selectedTarget!;
-
-      if (targetAbsolute.startsWith('> ')) {
+      if (targetService.selectedTarget!.startsWith('> ')) {
         // Run custom launch config.
-        final launchTarget = targetAbsolute.replaceFirst('> ', '');
-        final config = (await targetService.loadLaunchFile())[launchTarget];
+        final targetName = targetService.selectedTarget!.replaceFirst('> ', '');
+        final config = (await targetService.loadLaunchFile())[targetName];
         if (config != null) {
           String packageRoot = path.join(root, config['cwd']);
           final targetAbsolute = path.absolute(
-            workingDirectory,
+            packageRoot,
             config['program'] ?? 'lib/main.dart',
           );
 
@@ -177,6 +175,7 @@ class RunService {
           }
         }
       } else {
+        final targetAbsolute = targetService.selectedTarget!;
         // Determine the nearest package root by searching upwards for pubspec.yaml
         String packageRoot = path.dirname(targetAbsolute);
         while (packageRoot != root && packageRoot.length >= root.length) {
