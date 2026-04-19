@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io' as io;
 
 import 'package:lumide_api/lumide_api.dart';
@@ -113,7 +114,7 @@ class TargetService {
         ));
       }
 
-      if (_selectedTarget != null) {
+      if (_selectedTarget != null && !_selectedTarget!.startsWith('> ')) {
         final rel = path.relative(_selectedTarget!, from: root);
         if (!items.any((i) => i.payload == _selectedTarget)) {
           String packageName = '';
@@ -140,6 +141,21 @@ class TargetService {
           ));
         }
       }
+
+      // Load custom launch configs.
+      try {
+        for (final config in (await loadLaunchFile()).values) {
+          items.add(
+            QuickPickItem(
+              label: config['name'],
+              description: 'launch',
+              tooltip: 'Custom launch: ${config['name']}',
+              payload: '> ${config['name']}',
+              icon: iconPlay,
+            ),
+          );
+        }
+      } catch (_) {}
     }
 
     items.add(const QuickPickItem(label: '', isSeparator: true));
@@ -245,5 +261,32 @@ class TargetService {
 
   Future<void> dispose() async {
     await context.toolbar.unregisterItem(cmdFlutterTarget);
+  }
+
+  Future<Map<String, Map<String, dynamic>>> loadLaunchFile() async {
+    try {
+      final root = await projectService.getProjectRoot();
+      final launchConfigFilePath = path.join(root, '.lumide', 'launch.json');
+      final contents = await context.fs.readString(launchConfigFilePath);
+      final parsed = jsonDecode(_cleanJson(contents));
+
+      final configurations = <String, Map<String, dynamic>>{
+        for (final config in parsed['configurations'] ?? [])
+          if (config['name'] != null) config['name']: config,
+      };
+
+      return configurations;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  String _cleanJson(String source) {
+    final commentsRegex = RegExp(r'(//.*)|(/\*[\s\S]*?\*/)');
+    final trailingCommaRegex = RegExp(r',(\s*[}\]])');
+
+    return source
+        .replaceAllMapped(trailingCommaRegex, (match) => match.group(1)!)
+        .replaceAll(commentsRegex, '');
   }
 }

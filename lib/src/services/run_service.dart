@@ -153,23 +153,48 @@ class RunService {
     if (targetService.selectedTarget != null) {
       final targetAbsolute = targetService.selectedTarget!;
 
-      // Determine the nearest package root by searching upwards for pubspec.yaml
-      String packageRoot = path.dirname(targetAbsolute);
-      while (packageRoot != root && packageRoot.length >= root.length) {
-        final pubspecPath = path.join(packageRoot, 'pubspec.yaml');
-        if (await context.fs.exists(pubspecPath)) {
-          break;
+      if (targetAbsolute.startsWith('> ')) {
+        // Run custom launch config.
+        final launchTarget = targetAbsolute.replaceFirst('> ', '');
+        final config = (await targetService.loadLaunchFile())[launchTarget];
+        if (config != null) {
+          String packageRoot = path.join(root, config['cwd']);
+          final targetAbsolute = path.absolute(
+            workingDirectory,
+            config['program'] ?? 'lib/main.dart',
+          );
+
+          workingDirectory = packageRoot;
+          final relativeTarget =
+              path.relative(targetAbsolute, from: packageRoot);
+          args.addAll(['-t', relativeTarget]);
+
+          if (config['toolArgs'] is Iterable) {
+            args.addAll(List<String>.from(config['toolArgs']));
+          }
+          if (config['args'] is Iterable) {
+            args.addAll(List<String>.from(config['args']));
+          }
         }
-        packageRoot = path.dirname(packageRoot);
-      }
+      } else {
+        // Determine the nearest package root by searching upwards for pubspec.yaml
+        String packageRoot = path.dirname(targetAbsolute);
+        while (packageRoot != root && packageRoot.length >= root.length) {
+          final pubspecPath = path.join(packageRoot, 'pubspec.yaml');
+          if (await context.fs.exists(pubspecPath)) {
+            break;
+          }
+          packageRoot = path.dirname(packageRoot);
+        }
 
-      if (packageRoot.length < root.length) {
-        packageRoot = root;
-      }
+        if (packageRoot.length < root.length) {
+          packageRoot = root;
+        }
 
-      workingDirectory = packageRoot;
-      final relativeTarget = path.relative(targetAbsolute, from: packageRoot);
-      args.addAll(['-t', relativeTarget]);
+        workingDirectory = packageRoot;
+        final relativeTarget = path.relative(targetAbsolute, from: packageRoot);
+        args.addAll(['-t', relativeTarget]);
+      }
     }
     try {
       await context.window.showMessage(
